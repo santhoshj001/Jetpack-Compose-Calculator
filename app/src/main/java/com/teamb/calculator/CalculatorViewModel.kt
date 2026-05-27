@@ -4,13 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.teamb.calculator.action.CalculatorAction
 import com.teamb.calculator.action.CalculatorOperation
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 class CalculatorViewModel : ViewModel() {
 
@@ -19,74 +14,136 @@ class CalculatorViewModel : ViewModel() {
 
     fun onAction(action: CalculatorAction) {
         when (action) {
-            CalculatorAction.Calculate -> performCalculation()
-            CalculatorAction.Clear -> performClear()
-            CalculatorAction.Decimal -> onDecimal()
+            CalculatorAction.Calculate -> performCalculate()
+            CalculatorAction.Clear -> state = CalculatorState()
+            CalculatorAction.Decimal -> performDecimal()
             CalculatorAction.Delete -> performDelete()
-            is CalculatorAction.Number -> onNumber(action.number)
-            is CalculatorAction.Operation -> onOperation(action.operation)
+            CalculatorAction.OpenParen -> performOpenParen()
+            CalculatorAction.CloseParen -> performCloseParen()
+            CalculatorAction.Factorial -> performFactorial()
+            CalculatorAction.Pi -> performPi()
+            CalculatorAction.Sin -> performSin()
+            CalculatorAction.Cos -> performCos()
+            CalculatorAction.Tan -> performTan()
+            CalculatorAction.Sqrt -> performSqrt()
+            CalculatorAction.Square -> performSquare()
+            is CalculatorAction.Number -> performNumber(action.number)
+            is CalculatorAction.Operation -> performOperation(action.operation)
         }
     }
 
-    private fun onOperation(operation: CalculatorOperation) {
-        if (state.operation == null && state.number1.isNotBlank()) {
-            state = state.copy(operation = operation)
-        }
+    private fun performNumber(number: Int) {
+        if (state.hasResult) state = CalculatorState()
+        state = state.copy(currentNumber = state.currentNumber.plus(number.toString()))
     }
 
-    private fun onNumber(number: Int) {
-        state = if (state.operation == null) {
-            state.copy(
-                number1 = state.number1.plus(number)
+    private fun performOperation(op: CalculatorOperation) {
+        if (state.hasResult) {
+            state = state.copy(
+                expression = state.expression + op.operator,
+                currentNumber = "",
+                hasResult = false
             )
-        } else {
-            state.copy(
-                number2 = state.number2.plus(number)
-            )
+            return
         }
+        val expr = state.expression + state.currentNumber
+        val stripped = if (expr.endsWith("+") || expr.endsWith("-") ||
+            expr.endsWith("*") || expr.endsWith("/")
+        ) expr.dropLast(1) + op.operator else expr + op.operator
+        state = state.copy(expression = stripped, currentNumber = "")
+    }
 
+    private fun performDecimal() {
+        if (state.currentNumber.contains(".")) return
+        state = state.copy(
+            currentNumber = if (state.currentNumber.isEmpty()) "0."
+            else state.currentNumber.plus(".")
+        )
     }
 
     private fun performDelete() {
-        if (state.operation == null && state.number1.isNotBlank()) {
-            state = state.copy(number1 = state.number1.dropLast(1))
-            return
-        } else if (state.number2.isNotBlank()) {
-            state = state.copy(number2 = state.number2.dropLast(1))
-            return
-        } else {
-            state = state.copy(operation = null)
+        when {
+            state.currentNumber.isNotEmpty() ->
+                state = state.copy(currentNumber = state.currentNumber.dropLast(1))
+            state.expression.isNotEmpty() ->
+                state = state.copy(expression = state.expression.dropLast(1))
         }
     }
 
-    private fun onDecimal() {
-        if (state.operation == null && state.number1.isNotBlank() && !state.number1.contains(".")) {
-            state = state.copy(number1 = state.number1.plus("."))
-            return
-        }
+    private fun performOpenParen() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "(",
+            currentNumber = ""
+        )
+    }
 
-        if (state.number2.isNotBlank() && !state.number2.contains(".")) {
-            state = state.copy(number2 = state.number2.plus("."))
-            return
+    private fun performCloseParen() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + ")",
+            currentNumber = ""
+        )
+    }
+
+    private fun performCalculate() {
+        val expr = state.expression + state.currentNumber
+        if (expr.isBlank()) return
+        val evaluated = evaluate(expr)
+        if (evaluated != null) {
+            val rounded = Math.round(evaluated * 1e12) / 1e12
+            state = CalculatorState(
+                expression = rounded.toString().take(10),
+                hasResult = true
+            )
         }
     }
 
-    private fun performClear() {
-        state = CalculatorState()
+    private fun performFactorial() {
+        if (state.currentNumber.isEmpty() && state.expression.isEmpty()) return
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "!",
+            currentNumber = ""
+        )
     }
 
-    private fun performCalculation() {
-        var num1 = state.number1.toDoubleOrNull()
-        val num2 = state.number2.toDoubleOrNull()
-        if (num1 != null && num2 != null && state.operation != null) {
-            when (state.operation) {
-                CalculatorOperation.Add -> num1 += num2
-                CalculatorOperation.Divide -> num1 /= num2
-                CalculatorOperation.Multiply -> num1 *= num2
-                CalculatorOperation.Subtract -> num1 -= num2
-                null -> num1 = 0.0
-            }
-        }
-        state = CalculatorState(number1 = num1.toString().take(10))
+    private fun performPi() {
+        state = state.copy(currentNumber = state.currentNumber + "π")
     }
+
+    private fun performSin() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "sin(",
+            currentNumber = ""
+        )
+    }
+
+    private fun performCos() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "cos(",
+            currentNumber = ""
+        )
+    }
+
+    private fun performTan() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "tan(",
+            currentNumber = ""
+        )
+    }
+
+    private fun performSqrt() {
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "sqrt(",
+            currentNumber = ""
+        )
+    }
+
+    private fun performSquare() {
+        if (state.currentNumber.isEmpty() && state.expression.isEmpty()) return
+        state = state.copy(
+            expression = state.expression + state.currentNumber + "²",
+            currentNumber = ""
+        )
+    }
+
+    private fun evaluate(expr: String): Double? = CalculatorEvaluator.evaluate(expr)
 }
